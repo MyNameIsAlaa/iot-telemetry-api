@@ -20,8 +20,6 @@ export class TelemetryMQTTController{
     @EventPattern(['devices/+/telemetry'])
     async listen(@Payload() payload:TelemetryCreateDTO) {
         console.log('MQTT RECEIVED:', payload);
-        const saved = await this.telemetryService.createTelemetry(payload);
-        console.log('MQTT SAVED:', saved);
-        return saved;
+        return this.telemetryService.enqueueTelemetry(payload);
     }
 }

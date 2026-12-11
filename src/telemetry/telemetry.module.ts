@@ -4,12 +4,16 @@ import { TelemetryService } from './telemetry.service.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TelemetryEntity } from './entities/telemetry.entity.js';
 import { TelemetryMQTTController } from './telemetry.mqtt.controller.js';
-
+import { BullModule } from '@nestjs/bullmq';
+import {TelemetryProcessor } from './telemetry.processor.js'
 @Module({
   controllers: [TelemetryController, TelemetryMQTTController],
-  providers: [TelemetryService],
-  imports: [
-    TypeOrmModule.forFeature([TelemetryEntity])
+  providers: [TelemetryService, TelemetryProcessor],
+  imports: [ 
+    TypeOrmModule.forFeature([TelemetryEntity]),
+    BullModule.registerQueue({
+      name: 'telemetry'
+    })
   ]
 })
 export class TelemetryModule {}

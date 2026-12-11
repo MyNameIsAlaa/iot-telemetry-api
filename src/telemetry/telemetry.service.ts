@@ -3,12 +3,17 @@ import { TelemetryCreateDTO } from './dto/telemetry.create.dto.js'
 import { InjectRepository } from '@nestjs/typeorm'
 import { TelemetryEntity } from './entities/telemetry.entity.js';
 import { Repository } from 'typeorm';
-
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 
 @Injectable()
 export class TelemetryService {
 
-    constructor(@InjectRepository(TelemetryEntity) private readonly telemetryRepository: Repository<TelemetryEntity> ) {
+    constructor(
+        @InjectQueue('telemetry')
+        private readonly telemetryQueue: Queue,
+
+        @InjectRepository(TelemetryEntity) private readonly telemetryRepository: Repository<TelemetryEntity>) {
         
     }
 
@@ -27,7 +32,7 @@ export class TelemetryService {
             .into(TelemetryEntity)
             .values({
                 ...telemetry,
-                createdAt: new Date(telemetry.timestamp)
+                timestamp: new Date(telemetry.timestamp)
             })
             .orIgnore()
             .returning(['id'])
@@ -47,7 +52,7 @@ export class TelemetryService {
             };
     }
 
-    
+
 
     async getDevice(device_id: string) {
        return await this.telemetryRepository.find({
@@ -63,4 +68,19 @@ export class TelemetryService {
         })
     }
 
+
+
+    async enqueueTelemetry(telemetry: TelemetryCreateDTO) {
+       await this.telemetryQueue.add(
+            'save-telemetry',
+            telemetry,
+        );
+
+        return {
+            status: 'queued',
+            messageId: telemetry.messageId,
+        };
+     }
+
+    
 }
