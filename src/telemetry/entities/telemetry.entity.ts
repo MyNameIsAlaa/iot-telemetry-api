@@ -10,9 +10,11 @@ import {
 @Entity('telemetry')
 export class TelemetryEntity{
 
-
     @PrimaryGeneratedColumn('uuid')
     id: string;
+
+    @Column({ type: 'uuid', unique: true})
+    messageId: string;
 
     @Column({ type: 'varchar', length: 100 })
     deviceId: string;

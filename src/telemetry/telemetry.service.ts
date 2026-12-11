@@ -22,12 +22,32 @@ export class TelemetryService {
     }
 
     async createTelemetry(telemetry: TelemetryCreateDTO) {
-        const telemetryObj = this.telemetryRepository.create({
-            ...telemetry,
-            timestamp:  new Date(telemetry.timestamp)
-        });
-        return await this.telemetryRepository.save(telemetryObj)
+        const result = await this.telemetryRepository.createQueryBuilder()
+            .insert()
+            .into(TelemetryEntity)
+            .values({
+                ...telemetry,
+                createdAt: new Date(telemetry.timestamp)
+            })
+            .orIgnore()
+            .returning(['id'])
+            .execute();
+        
+            if (result.raw.length === 0) {
+                return {
+                status: 'duplicate',
+                messageId: telemetry.messageId,
+                };
+            }
+
+            return {
+                status: 'saved',
+                id: result.raw[0].id,
+                messageId: telemetry.messageId,
+            };
     }
+
+    
 
     async getDevice(device_id: string) {
        return await this.telemetryRepository.find({

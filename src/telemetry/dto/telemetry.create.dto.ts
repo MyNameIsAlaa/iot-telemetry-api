@@ -5,10 +5,15 @@ import {
     IsNotEmpty,
     Min,
     Max,
-    MaxLength
+    MaxLength,
+    IsUUID
 } from 'class-validator'
 
 export class TelemetryCreateDTO{
+
+    @IsUUID()
+    messageId: string;
+
     @IsString()
     @IsNotEmpty()
     @MaxLength(100)
