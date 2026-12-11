@@ -23,7 +23,9 @@ async function bootstrap() {
   transport: Transport.MQTT,
   options: {
    url: process.env.MQTT_URL ?? 'mqtt://localhost:1883',
-  },
+    },
+  }, {
+     inheritAppConfig: true,
   });
 
   await app.startAllMicroservices();
