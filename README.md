@@ -1,71 +1,92 @@
 # IoT Telemetry API
 
-A scalable IoT telemetry ingestion platform built with **NestJS, TypeScript, PostgreSQL, MQTT, Redis, and Docker**.
+A scalable IoT telemetry ingestion platform built with **NestJS, TypeScript, PostgreSQL, MQTT, Redis, BullMQ, and Docker**.
 
-The project demonstrates how to build a backend system capable of receiving telemetry data from IoT devices through multiple communication protocols, validating incoming messages, and persisting device data for further processing and analysis.
+The project demonstrates how to build an IoT backend capable of receiving telemetry from devices through multiple communication protocols, validating incoming messages, processing them asynchronously, and reliably persisting device data.
+
+The architecture separates message ingestion from background processing, making it easier to scale individual components as the platform grows.
 
 ## Architecture
 
-The platform uses a hybrid ingestion architecture supporting both HTTP and MQTT.
+The platform supports HTTP and MQTT ingestion.
+
+- **HTTP:** Requests are validated and handled through the NestJS API.
+- **MQTT:** Devices publish telemetry through the Mosquitto broker.
+- **BullMQ:** MQTT messages are added to a Redis-backed queue for asynchronous processing.
+- **PostgreSQL:** Processed telemetry records are persisted using TypeORM.
 
 ```mermaid
 flowchart TD
-    A[IoT Devices] -->|HTTP| B[NestJS API]
-    A -->|MQTT| C[MQTT Broker - Mosquitto]
-    C -->|Telemetry Messages| B
+    A[IoT Devices]
+
+    A -->|HTTP| B[NestJS HTTP API]
+    A -->|MQTT| C[Mosquitto MQTT Broker]
+
     B --> D[Validation Layer]
-    D --> E[Telemetry Service]
-    E --> F[(PostgreSQL)]
-    B --> G[(Redis)]
-    G -.-> H[Background Jobs - Planned]
+    C --> E[NestJS MQTT Consumer]
+
+    E --> F[BullMQ Queue]
+    F <--> G[(Redis)]
+
+    D --> H[Telemetry Service]
+    F --> I[Telemetry Processor]
+    I --> H
+
+    H --> J[(PostgreSQL)]
 ```
 
 ## Tech Stack
 
-| Technology     | Purpose                     |
-| -------------- | --------------------------- |
-| Node.js        | Runtime                     |
-| TypeScript     | Programming language        |
-| NestJS         | Backend framework           |
-| MQTT           | IoT messaging protocol      |
-| Mosquitto      | MQTT broker                 |
-| PostgreSQL     | Telemetry persistence       |
-| TypeORM        | Database ORM                |
-| Redis          | In-memory data store        |
-| Docker         | Containerization            |
-| Docker Compose | Service orchestration       |
-| MQTTX          | MQTT testing and simulation |
-| Postman        | HTTP API testing            |
+| Technology     | Purpose                            |
+| -------------- | ---------------------------------- |
+| Node.js        | Runtime                            |
+| TypeScript     | Programming language               |
+| NestJS         | Backend framework                  |
+| MQTT           | IoT messaging protocol             |
+| Mosquitto      | MQTT broker                        |
+| PostgreSQL     | Persistent telemetry storage       |
+| TypeORM        | Database ORM                       |
+| Redis          | Queue storage and job coordination |
+| BullMQ         | Asynchronous background processing |
+| Docker         | Containerization                   |
+| Docker Compose | Service orchestration              |
+| MQTTX          | MQTT testing and simulation        |
+| Postman        | HTTP API testing                   |
+| Vitest         | Unit and integration testing       |
 
 ## Features
 
 ### Implemented
 
-- **Hybrid ingestion:** HTTP API and MQTT message ingestion.
-- **MQTT integration:** NestJS MQTT microservice.
-- **Topic subscriptions:** Subscribe to device telemetry using `devices/+/telemetry`.
-- **Data validation:** Global NestJS ValidationPipe with transformation, whitelisting, and rejection of unexpected properties.
-- **Database integration:** PostgreSQL with TypeORM.
-- **Telemetry persistence:** Store incoming telemetry records.
-- **Containerized infrastructure:** Run the API, PostgreSQL, Redis, and Mosquitto using Docker Compose.
-- **Environment-based configuration:** Configure services through environment variables.
+- **Hybrid ingestion:** Receive telemetry through HTTP and MQTT.
+- **MQTT integration:** NestJS MQTT microservice connected to Mosquitto.
+- **Wildcard subscriptions:** Subscribe to multiple device topics using `devices/+/telemetry`.
+- **Payload validation:** Global NestJS ValidationPipe with transformation, whitelisting, and rejection of unexpected properties.
+- **Asynchronous processing:** Use BullMQ to process MQTT telemetry outside the message ingestion handler.
+- **Redis integration:** Redis-backed job queue infrastructure.
+- **Telemetry persistence:** Store processed telemetry records in PostgreSQL using TypeORM.
+- **Duplicate protection:** Use database-level uniqueness and conflict handling to prevent duplicate telemetry records.
+- **Containerized infrastructure:** Run NestJS, PostgreSQL, Redis, and Mosquitto using Docker Compose.
+- **Environment-based configuration:** Configure application and infrastructure through environment variables.
+- **Persistent storage:** Docker volumes for PostgreSQL and Redis data.
 
 ### Planned
 
-- Background telemetry processing with BullMQ.
-- Distributed worker instances.
-- Multi-tenant device management.
+- Multi-tenant device management and data isolation.
 - Device authentication and authorization.
+- TCP-based device communication.
+- Distributed MQTT consumers and worker scaling.
 - Real-time telemetry streaming.
 - Alerting and threshold monitoring.
 - Horizontal scaling and load testing.
 - Production monitoring and observability.
+- PostgreSQL Row-Level Security.
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js
+- Node.js 22+
 - npm
 - Docker
 - Docker Compose
@@ -81,6 +102,14 @@ cd iot-telemetry-api
 ### 2. Configure environment variables
 
 Create a `.env` file in the project root.
+
+You can use `.env.example` as a starting point.
+
+```bash
+cp .env.example .env
+```
+
+Example configuration:
 
 ```env
 PORT=3000
@@ -100,7 +129,7 @@ REDIS_HOST=redis
 REDIS_PORT=6379
 ```
 
-Adjust the values to match your Docker Compose configuration.
+Make sure the values match your Docker Compose configuration.
 
 ### 3. Start the infrastructure
 
@@ -122,11 +151,19 @@ docker compose logs -f api
 
 ### 4. Run locally (optional)
 
+Install dependencies:
+
 ```bash
 npm install
+```
 
+Start the development server:
+
+```bash
 npm run start:dev
 ```
+
+For local execution outside Docker, make sure PostgreSQL, Redis, and Mosquitto are available and that the environment variables point to their accessible addresses.
 
 ## HTTP Telemetry Ingestion
 
@@ -149,9 +186,9 @@ Example request:
 }
 ```
 
-The request is validated and processed through the telemetry service before being persisted.
+The request passes through NestJS validation before being processed by the telemetry service and persisted in PostgreSQL.
 
-_Adjust the example payload to match the current Telemetry DTO._
+Use the current telemetry DTO as the source of truth for accepted fields.
 
 ## MQTT Telemetry Ingestion
 
@@ -165,7 +202,7 @@ devices/+/telemetry
 
 The `+` wildcard allows the application to receive telemetry from multiple devices using the same subscription pattern.
 
-For example:
+Examples:
 
 ```text
 devices/device-001/telemetry
@@ -173,11 +210,23 @@ devices/device-002/telemetry
 devices/device-003/telemetry
 ```
 
+### MQTT message processing flow
+
+1. An IoT device publishes a telemetry message.
+2. Mosquitto receives the message.
+3. The NestJS MQTT consumer receives the message.
+4. The message is added to a BullMQ queue.
+5. A BullMQ processor picks up the job.
+6. The telemetry service handles persistence.
+7. PostgreSQL stores the telemetry record.
+
+This approach separates MQTT message reception from database processing and allows background processing to be managed independently.
+
 ### Testing with MQTTX
 
 1. Start the Docker Compose infrastructure.
 2. Open MQTTX.
-3. Connect to the Mosquitto broker.
+3. Create a new MQTT connection.
 
 **Local connection:**
 
@@ -187,26 +236,57 @@ Port: 1883
 Protocol: MQTT
 ```
 
-4. Publish a message to:
+4. Connect to the Mosquitto broker.
+5. Publish a message to:
 
 ```text
 devices/device-001/telemetry
 ```
 
-5. Send a JSON telemetry payload matching the application's current DTO.
+6. Send a JSON payload matching the application's telemetry DTO.
 
-The NestJS MQTT microservice receives the message and routes it through the telemetry ingestion logic.
+The NestJS MQTT consumer receives the message and submits it to BullMQ for background processing.
 
 ## Docker Services
 
 The Docker Compose environment includes:
 
-| Service    | Purpose            | Port |
-| ---------- | ------------------ | ---- |
-| API        | NestJS application | 3000 |
-| PostgreSQL | Persistent storage | 5432 |
-| Redis      | In-memory storage  | 6379 |
-| Mosquitto  | MQTT broker        | 1883 |
+| Service    | Container     | Purpose            | Port |
+| ---------- | ------------- | ------------------ | ---- |
+| API        | iot-api       | NestJS application | 3000 |
+| PostgreSQL | iot-postgres  | Persistent storage | 5432 |
+| Redis      | iot-redis     | BullMQ job storage | 6379 |
+| Mosquitto  | iot-mosquitto | MQTT broker        | 1883 |
+
+PostgreSQL and Redis use Docker volumes to persist their data.
+
+## Testing
+
+The project uses Vitest for automated testing.
+
+Run unit tests:
+
+```bash
+npm test
+```
+
+Run tests in watch mode:
+
+```bash
+npm run test:watch
+```
+
+Run tests with coverage:
+
+```bash
+npm run test:cov
+```
+
+Run end-to-end tests:
+
+```bash
+npm run test:e2e
+```
 
 ## Project Structure
 
@@ -214,24 +294,29 @@ The Docker Compose environment includes:
 iot-telemetry-api/
 ├── src/
 │   ├── telemetry/
-│   │   ├── entities/
 │   │   ├── dto/
+│   │   ├── entities/
 │   │   ├── telemetry.controller.ts
 │   │   ├── telemetry.mqtt.controller.ts
+│   │   ├── telemetry.processor.ts
 │   │   ├── telemetry.service.ts
 │   │   └── telemetry.module.ts
 │   │
 │   ├── app.module.ts
 │   └── main.ts
 │
+├── mosquitto/
+│   └── config/
+│
+├── test/
 ├── docker-compose.yml
+├── docker-compose.dev.yml
 ├── Dockerfile
-├── .env
+├── Dockerfile.dev
+├── .env.example
 ├── package.json
 └── README.md
 ```
-
-_The structure above represents the intended organization; adjust filenames as the project evolves._
 
 ## Engineering Goals
 
@@ -241,7 +326,9 @@ This project is being developed with real-world IoT backend requirements in mind
 - Separate message ingestion from heavy processing.
 - Design for horizontal scalability.
 - Maintain reliable data persistence.
-- Support multiple devices and tenants.
+- Prevent duplicate message processing.
+- Support multiple communication protocols.
+- Introduce tenant-level data isolation.
 - Build fault-tolerant asynchronous processing pipelines.
 
 ## Author
